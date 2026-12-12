@@ -13,6 +13,11 @@ on:
         required: false
         default: false
         type: boolean
+      disable_zswap:
+        description: "CONFIG_ZSWAP 끄기 (zram만 쓰기)"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -53,6 +58,7 @@ jobs:
         env:
           ENABLE_ZRAM: ${{ inputs.enable_zram }}
           DISABLE_VNSWAP: ${{ inputs.disable_vnswap }}
+          DISABLE_ZSWAP: ${{ inputs.disable_zswap }}
         run: |
           set -euo pipefail
           export ARCH=arm64
@@ -78,47 +84,12 @@ jobs:
             echo '# CONFIG_VNSWAP is not set' >> "$C"
           fi
 
+          if [ "$DISABLE_ZSWAP" = "true" ]; then
+            sed -i -E '/^(# )?CONFIG_ZSWAP[ =]/d' "$C"
+            echo '# CONFIG_ZSWAP is not set' >> "$C"
+          fi
+
           make O=out HOSTCC=gcc-9 olddefconfig
 
           echo "===== 최종 설정 확인 ====="
-          grep -E '^(CONFIG_(SMP|I2C|ZRAM|ZSMALLOC|ZRAM_LZ4_COMPRESS|VNSWAP|SENSORS_FINGERPRINT|SENSORS_SX9310)=|# CONFIG_VNSWAP)' "$C" || true
-          if [ "$ENABLE_ZRAM" = "true" ]; then
-            grep -q '^CONFIG_ZRAM=y$' "$C"
-            grep -q '^CONFIG_ZRAM_LZ4_COMPRESS=y$' "$C"
-          fi
-
-      - name: 커널 빌드
-        run: |
-          set -euo pipefail
-          export ARCH=arm64
-          export CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
-          make O=out HOSTCC=gcc-9 -j"$(nproc)" Image.gz
-          test -s out/arch/arm64/boot/Image.gz
-          ls -lh out/arch/arm64/boot/Image.gz
-          zcat out/arch/arm64/boot/Image.gz | strings -n 10 | grep -m1 "Linux version"
-          zcat out/arch/arm64/boot/Image.gz | strings -n 4 | grep -m1 -- "-lineage"
-
-      - name: boot.img 리패킹
-        env:
-          ENABLE_ZRAM: ${{ inputs.enable_zram }}
-          DISABLE_VNSWAP: ${{ inputs.disable_vnswap }}
-        run: |
-          set -euo pipefail
-          test -s 17boot.img
-          test -f repack_kernel.py
-          python3 repack_kernel.py 17boot.img out/arch/arm64/boot/Image.gz boot_zram_built.img
-          test -s boot_zram_built.img
-          mkdir -p dist
-          cp boot_zram_built.img dist/
-          cp out/arch/arm64/boot/Image.gz dist/
-          cp out/.config dist/
-          {
-            echo "ZRAM_ENABLED=$ENABLE_ZRAM"
-            echo "VNSWAP_DISABLED=$DISABLE_VNSWAP"
-          } > dist/build-info.txt
-
-      - name: 빌드 결과 업로드
-        uses: actions/upload-artifact@v4
-        with:
-          name: boot_zram
-          path: dist/
+          grep -E '^(CONFIG_(SMP|I2C|ZRAM|ZSMALLOC|ZRAM_LZ4_COMPRESS|V
