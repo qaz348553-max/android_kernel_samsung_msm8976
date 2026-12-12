@@ -1,0 +1,124 @@
+name: build-zram-kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_zram:
+        description: "ZRAM 추가 (끄면 원본 설정 그대로 빌드 = 대조군)"
+        required: false
+        default: true
+        type: boolean
+      disable_vnswap:
+        description: "CONFIG_VNSWAP 끄기"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: 소스 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 빌드 패키지 설치
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev gcc-9 cpio curl bzip2 git
+
+      - name: Python 2.7 설치
+        run: |
+          set -eux
+          curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xvj -C /tmp bin/micromamba
+          /tmp/bin/micromamba create -y -p "$HOME/python2" -c conda-forge python=2.7
+          ln -sf "$HOME/python2/bin/python" "$HOME/python2/bin/python2"
+          echo "$HOME/python2/bin" >> "$GITHUB_PATH"
+
+      - name: GCC 4.9 AArch64 툴체인
+        run: |
+          set -eux
+          URL="https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9"
+          if ! git clone --depth 1 -b lineage-17.1 "$URL" "$HOME/tc"; then
+            rm -rf "$HOME/tc"
+            git clone --depth 1 "$URL" "$HOME/tc"
+          fi
+          "$HOME/tc/bin/aarch64-linux-android-gcc" --version | head -1
+
+      - name: defconfig 설정
+        env:
+          ENABLE_ZRAM: ${{ inputs.enable_zram }}
+          DISABLE_VNSWAP: ${{ inputs.disable_vnswap }}
+        run: |
+          set -euo pipefail
+          export ARCH=arm64
+          export CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          DEF="gts28vewifi_defconfig"
+          test -f "arch/arm64/configs/$DEF"
+          mkdir -p out
+          make O=out HOSTCC=gcc-9 "$DEF"
+          C=out/.config
+
+          if [ "$ENABLE_ZRAM" = "true" ]; then
+            sed -i -E '/^(# )?CONFIG_(ZRAM|ZRAM_LZ4_COMPRESS|ZSMALLOC|LZ4_COMPRESS|LZ4_DECOMPRESS)[ =]/d' "$C"
+            printf '%s\n' \
+              'CONFIG_ZSMALLOC=y' \
+              'CONFIG_ZRAM=y' \
+              'CONFIG_ZRAM_LZ4_COMPRESS=y' \
+              'CONFIG_LZ4_COMPRESS=y' \
+              'CONFIG_LZ4_DECOMPRESS=y' >> "$C"
+          fi
+
+          if [ "$DISABLE_VNSWAP" = "true" ]; then
+            sed -i -E '/^(# )?CONFIG_VNSWAP[ =]/d' "$C"
+            echo '# CONFIG_VNSWAP is not set' >> "$C"
+          fi
+
+          make O=out HOSTCC=gcc-9 olddefconfig
+
+          echo "===== 최종 설정 확인 ====="
+          grep -E '^(CONFIG_(SMP|I2C|ZRAM|ZSMALLOC|ZRAM_LZ4_COMPRESS|VNSWAP|SENSORS_FINGERPRINT|SENSORS_SX9310)=|# CONFIG_VNSWAP)' "$C" || true
+          if [ "$ENABLE_ZRAM" = "true" ]; then
+            grep -q '^CONFIG_ZRAM=y$' "$C"
+            grep -q '^CONFIG_ZRAM_LZ4_COMPRESS=y$' "$C"
+          fi
+
+      - name: 커널 빌드
+        run: |
+          set -euo pipefail
+          export ARCH=arm64
+          export CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          make O=out HOSTCC=gcc-9 -j"$(nproc)" Image.gz
+          test -s out/arch/arm64/boot/Image.gz
+          ls -lh out/arch/arm64/boot/Image.gz
+          zcat out/arch/arm64/boot/Image.gz | strings -n 10 | grep -m1 "Linux version"
+          zcat out/arch/arm64/boot/Image.gz | strings -n 4 | grep -m1 -- "-lineage"
+
+      - name: boot.img 리패킹
+        env:
+          ENABLE_ZRAM: ${{ inputs.enable_zram }}
+          DISABLE_VNSWAP: ${{ inputs.disable_vnswap }}
+        run: |
+          set -euo pipefail
+          test -s 17boot.img
+          test -f repack_kernel.py
+          python3 repack_kernel.py 17boot.img out/arch/arm64/boot/Image.gz boot_zram_built.img
+          test -s boot_zram_built.img
+          mkdir -p dist
+          cp boot_zram_built.img dist/
+          cp out/arch/arm64/boot/Image.gz dist/
+          cp out/.config dist/
+          {
+            echo "ZRAM_ENABLED=$ENABLE_ZRAM"
+            echo "VNSWAP_DISABLED=$DISABLE_VNSWAP"
+          } > dist/build-info.txt
+
+      - name: 빌드 결과 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot_zram
+          path: dist/
