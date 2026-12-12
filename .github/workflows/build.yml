@@ -70,26 +70,73 @@ jobs:
           C=out/.config
 
           if [ "$ENABLE_ZRAM" = "true" ]; then
-            sed -i -E '/^(# )?CONFIG_(ZRAM|ZRAM_LZ4_COMPRESS|ZSMALLOC|LZ4_COMPRESS|LZ4_DECOMPRESS)[ =]/d' "$C"
-            printf '%s\n' \
-              'CONFIG_ZSMALLOC=y' \
-              'CONFIG_ZRAM=y' \
-              'CONFIG_ZRAM_LZ4_COMPRESS=y' \
-              'CONFIG_LZ4_COMPRESS=y' \
-              'CONFIG_LZ4_DECOMPRESS=y' >> "$C"
+            sed -i -E "/^(# )?CONFIG_(ZRAM|ZRAM_LZ4_COMPRESS|ZSMALLOC|LZ4_COMPRESS|LZ4_DECOMPRESS)[ =]/d" "$C"
+            echo "CONFIG_ZSMALLOC=y" >> "$C"
+            echo "CONFIG_ZRAM=y" >> "$C"
+            echo "CONFIG_ZRAM_LZ4_COMPRESS=y" >> "$C"
+            echo "CONFIG_LZ4_COMPRESS=y" >> "$C"
+            echo "CONFIG_LZ4_DECOMPRESS=y" >> "$C"
           fi
 
           if [ "$DISABLE_VNSWAP" = "true" ]; then
-            sed -i -E '/^(# )?CONFIG_VNSWAP[ =]/d' "$C"
-            echo '# CONFIG_VNSWAP is not set' >> "$C"
+            sed -i -E "/^(# )?CONFIG_VNSWAP[ =]/d" "$C"
+            echo "# CONFIG_VNSWAP is not set" >> "$C"
           fi
 
           if [ "$DISABLE_ZSWAP" = "true" ]; then
-            sed -i -E '/^(# )?CONFIG_ZSWAP[ =]/d' "$C"
-            echo '# CONFIG_ZSWAP is not set' >> "$C"
+            sed -i -E "/^(# )?CONFIG_ZSWAP[ =]/d" "$C"
+            echo "# CONFIG_ZSWAP is not set" >> "$C"
           fi
 
           make O=out HOSTCC=gcc-9 olddefconfig
 
           echo "===== 최종 설정 확인 ====="
-          grep -E '^(CONFIG_(SMP|I2C|ZRAM|ZSMALLOC|ZRAM_LZ4_COMPRESS|V
+          grep -E "ZRAM|ZSMALLOC|VNSWAP|ZSWAP|FRONTSWAP|ZPOOL" "$C" || true
+          if [ "$ENABLE_ZRAM" = "true" ]; then
+            grep -q "^CONFIG_ZRAM=y" "$C"
+            grep -q "^CONFIG_ZRAM_LZ4_COMPRESS=y" "$C"
+          fi
+          if [ "$DISABLE_ZSWAP" = "true" ]; then
+            if grep -q "^CONFIG_ZSWAP=y" "$C"; then
+              echo "ZSWAP이 다시 켜졌어요"
+              exit 1
+            fi
+          fi
+
+      - name: 커널 빌드
+        run: |
+          set -euo pipefail
+          export ARCH=arm64
+          export CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          make O=out HOSTCC=gcc-9 -j"$(nproc)" Image.gz
+          test -s out/arch/arm64/boot/Image.gz
+          ls -lh out/arch/arm64/boot/Image.gz
+          zcat out/arch/arm64/boot/Image.gz | strings -n 10 | grep -m1 "Linux version" || true
+          zcat out/arch/arm64/boot/Image.gz | strings -n 4 | grep -m1 -- "-lineage" || true
+
+      - name: boot.img 리패킹
+        env:
+          ENABLE_ZRAM: ${{ inputs.enable_zram }}
+          DISABLE_VNSWAP: ${{ inputs.disable_vnswap }}
+          DISABLE_ZSWAP: ${{ inputs.disable_zswap }}
+        run: |
+          set -euo pipefail
+          test -s 17boot.img
+          test -f repack_kernel.py
+          python3 repack_kernel.py 17boot.img out/arch/arm64/boot/Image.gz boot_zram_built.img
+          test -s boot_zram_built.img
+          mkdir -p dist
+          cp boot_zram_built.img dist/
+          cp out/arch/arm64/boot/Image.gz dist/
+          cp out/.config dist/
+          {
+            echo "ZRAM_ENABLED=$ENABLE_ZRAM"
+            echo "VNSWAP_DISABLED=$DISABLE_VNSWAP"
+            echo "ZSWAP_DISABLED=$DISABLE_ZSWAP"
+          } > dist/build-info.txt
+
+      - name: 빌드 결과 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot_zram
+          path: dist/
