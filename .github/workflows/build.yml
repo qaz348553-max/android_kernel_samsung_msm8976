@@ -19,7 +19,7 @@ on:
         default: true
         type: boolean
       gpu_oc:
-        description: "GPU 621MHz 이미지도 추가로 만들기 (실험용)"
+        description: "GPU 720MHz 이미지도 추가로 만들기 (실험용)"
         required: false
         default: false
         type: boolean
@@ -108,26 +108,11 @@ jobs:
             fi
           fi
 
-      - name: GPU 621MHz 클럭 표 추가
+      - name: GPU 720MHz 클럭 표 확인
         if: ${{ inputs.gpu_oc }}
         run: |
           set -euo pipefail
-          python3 - <<"PYEOF"
-          p = "drivers/clk/qcom/clock-gcc-8976.c"
-          s = open(p).read()
-          if "621330000" in s:
-              raise SystemExit("already has 621330000")
-          out = []
-          done = False
-          for line in s.split("\n"):
-              out.append(line)
-              if (not done) and "600000000" in line and "gpll4_gfx3d" in line:
-                  out.append("\tF( 621330000,    gpll2_gfx3d,  1.5,    0,     0),")
-                  done = True
-          assert done, "600MHz line not found"
-          open(p, "w").write("\n".join(out))
-          PYEOF
-          grep -n "621330000" drivers/clk/qcom/clock-gcc-8976.c
+          grep -n "720000000" drivers/clk/qcom/clock-gcc-8976.c
 
       - name: 커널 빌드
         run: |
@@ -158,68 +143,10 @@ jobs:
           cp out/.config dist/
 
           if [ "$GPU_OC" = "true" ]; then
-            cat > patch_gpu_dt.py <<"PYEOF"
-          import struct, re, sys
-          OLD = 600000000
-          NEW = 621330000
-          src, dst = sys.argv[1], sys.argv[2]
-          d = bytearray(open(src, "rb").read())
-          ks, ka, rs, ra, ss, sa, ta, ps, dts = struct.unpack("<9I", d[8:44])
-          up = lambda x: ((x + ps - 1) // ps) * ps
-          off = ps + up(ks) + up(rs) + up(ss)
-          dt = d[off:off + dts]
-          assert dt[:4] == b"QCDT", "QCDT not found"
-          def patch_dtb(b, base):
-              offs = struct.unpack(">I", b[8:12])[0]
-              offstr = struct.unpack(">I", b[12:16])[0]
-              szstr = struct.unpack(">I", b[32:36])[0]
-              strs = b[offstr:offstr + szstr]
-              p = offs
-              path = []
-              n = 0
-              while True:
-                  tag = struct.unpack(">I", b[p:p + 4])[0]
-                  p += 4
-                  if tag == 1:
-                      e = b.index(b"\0", p)
-                      path.append(b[p:e].decode())
-                      p = (e + 4) & ~3
-                  elif tag == 2:
-                      path.pop()
-                  elif tag == 3:
-                      ln, no = struct.unpack(">II", b[p:p + 8])
-                      p += 8
-                      nm = strs[no:strs.index(b"\0", no)].decode()
-                      vp = p
-                      p = (p + ln + 3) & ~3
-                      full = "/".join(path)
-                      if nm == "qcom,gfxfreq-corner" and "qcom,gcc-gfx" in full:
-                          for i in range(0, ln, 8):
-                              f = struct.unpack(">I", b[vp + i:vp + i + 4])[0]
-                              if f == OLD:
-                                  d[off + base + vp + i:off + base + vp + i + 4] = struct.pack(">I", NEW)
-                                  n += 1
-                      if nm == "qcom,gpu-freq" and "gpu-speed-config@0" in full and full.endswith("qcom,gpu-pwrlevel@0"):
-                          f = struct.unpack(">I", b[vp:vp + 4])[0]
-                          if f == OLD:
-                              d[off + base + vp:off + base + vp + 4] = struct.pack(">I", NEW)
-                              n += 1
-                  elif tag == 9:
-                      break
-                  elif tag != 4:
-                      break
-              return n
-          idx = [m.start() for m in re.finditer(b"\xd0\x0d\xfe\xed", dt)]
-          for i in idx:
-              tot = struct.unpack(">I", dt[i + 4:i + 8])[0]
-              n = patch_dtb(dt[i:i + tot], i)
-              print("DTB", i, "patched", n)
-              assert n == 2, "expected 2 fields per DTB"
-          open(dst, "wb").write(d)
-          PYEOF
-            python3 patch_gpu_dt.py boot_zram_built.img boot_zram_gpu621.img
-            test -s boot_zram_gpu621.img
-            cp boot_zram_gpu621.img dist/
+            test -f patch_gpu_dt.py
+            python3 patch_gpu_dt.py boot_zram_built.img boot_zram_gpu720.img 720000000
+            test -s boot_zram_gpu720.img
+            cp boot_zram_gpu720.img dist/
           fi
 
           {
