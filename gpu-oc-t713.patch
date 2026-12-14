@@ -1,0 +1,181 @@
+--- a/drivers/clk/qcom/clock-gcc-8976.c
++++ b/drivers/clk/qcom/clock-gcc-8976.c
+@@ -1306,6 +1306,7 @@
+ 	F( 480000000,    gpll4_gfx3d,  2.5,    0,     0),
+ 	F( 550000000,          gpll3,    2,    0,     0),
+ 	F( 600000000,    gpll4_gfx3d,    2,    0,     0),
++	F( 720000000,    gpll6_gfx3d,  1.5,    0,     0),
+ 	F_END
+ };
+ 
+@@ -2566,7 +2567,7 @@
+ 		.parent = &gfx3d_clk_src.c,
+ 		VDD_DIG_FMAX_MAP5(LOWER, 300000000, LOW, 366670000,
+ 				NOMINAL, 432000000, NOM_PLUS, 480000000,
+-				HIGH, 600000000),
++				HIGH, 720000000),
+ 		.ops = &clk_ops_branch,
+ 		CLK_INIT(gcc_oxili_gfx3d_clk.c),
+ 	},
+--- a/arch/arm/boot/dts/qcom/msm8976.dtsi
++++ b/arch/arm/boot/dts/qcom/msm8976.dtsi
+@@ -268,7 +268,7 @@
+ 			< 432000000   6 >,  /* NOM       */
+ 			< 480000000   7 >,  /* Turbo     */
+ 			< 550000000   8 >,  /* Super Turbo */
+-			< 600000000   9 >;  /* Super Turbo */
++			< 720000000   9 >;  /* OC 720 */
+ 		#clock-cells = <1>;
+ 	};
+ 
+--- a/arch/arm/boot/dts/qcom/msm8976-regulator.dtsi
++++ b/arch/arm/boot/dts/qcom/msm8976-regulator.dtsi
+@@ -364,7 +364,7 @@
+ 			reg = <0x2000 0x100>;
+ 			regulator-name = "pm8004_s5";
+ 			regulator-min-microvolt = <500000>;
+-			regulator-max-microvolt = <1165000>;
++			regulator-max-microvolt = <1225000>;
+ 			qcom,auto-mode-enable = <1>;
+ 			qcom,enable-time = <500>;
+ 		};
+@@ -597,10 +597,10 @@
+ 
+ 		qcom,cpr-voltage-ceiling =
+ 				<810000 865000 900000 950000 1010000
+-				1050000 1110000 1165000 1165000>;
++				1050000 1110000 1165000 1225000>;
+ 		qcom,cpr-voltage-floor =
+ 				<755000 755000 755000 795000 835000
+-				855000 920000 945000 945000>;
++				855000 920000 945000 1000000>;
+ 		vdd-gfx-supply = <&pm8004_s5>;
+ 
+ 		vdd-mx-supply = <&pm8950_s6_level_ao>;
+--- a/arch/arm/boot/dts/qcom/msm8976-v1.1.dtsi
++++ b/arch/arm/boot/dts/qcom/msm8976-v1.1.dtsi
+@@ -54,8 +54,8 @@
+ 			<0 (-1) (-1)>,
+ 			<4 (-1) (-1)>;
+ 		qcom,cpr-init-voltage-adjustment =
+-			<0 0 (-35000) 0 (60000) 0 (60000) 0 (50000)>,
+-			<0 0 (-35000) 0 (60000) 0 (60000) 0 (50000)>;
++			<0 0 (-35000) 0 (60000) 0 (60000) 0 (120000)>,
++			<0 0 (-35000) 0 (60000) 0 (60000) 0 (120000)>;
+ 		qcom,cpr-target-quotients =
+ 			<376  368  483  453  149 173 78  100>,
+ 			<562  536  675  627  264 303 163 199>,
+@@ -65,7 +65,7 @@
+ 			<1010 971  1138 1080 579 626 428 479>,
+ 			<1074 1028 1198 1135 635 675 483 531>,
+ 			<1213 1157 1342 1268 736 771 574 619>,
+-			<1326 1256 1455 1367 808 852 628 682>,
++			<1591 1507 1746 1640 970 1022 754 818>,
+ 			<413  401  520  486  173 200  96 121>,
+ 			<575  547  688  638  272 312 169 206>,
+ 			<644  617  757  710  323 365 211 252>,
+@@ -74,7 +74,7 @@
+ 			<960  927  1088 1036 547 590 404 451>,
+ 			<1011 973  1135 1080 595 630 453 496>,
+ 			<1188 1135 1317 1246 720 753 562 605>,
+-			<1301 1234 1430 1345 792 834 616 668>;
++			<1561 1481 1716 1614 950 1001 739 802>;
+ 	};
+ };
+ 
+--- a/arch/arm/boot/dts/qcom/msm8976-gpu.dtsi
++++ b/arch/arm/boot/dts/qcom/msm8976-gpu.dtsi
+@@ -136,7 +136,7 @@
+ 		qcom,gpu-speed-config@0 {
+ 			compatible = "gpu-speed-config@0";
+ 
+-			qcom,initial-pwrlevel = <5>;
++			qcom,initial-pwrlevel = <6>;
+ 
+ 			/* Power levels */
+ 			qcom,gpu-pwrlevels {
+@@ -145,9 +145,18 @@
+ 
+ 				compatible = "qcom,gpu-pwrlevels";
+ 
+-				/* SUPER TURBO */
++				/* OC 720 MHz */
+ 				qcom,gpu-pwrlevel@0 {
+ 					reg = <0>;
++					qcom,gpu-freq = <720000000>;
++					qcom,bus-freq = <10>;
++					qcom,bus-min = <10>;
++					qcom,bus-max = <10>;
++				};
++
++				/* SUPER TURBO */
++				qcom,gpu-pwrlevel@1 {
++					reg = <1>;
+ 					qcom,gpu-freq = <600000000>;
+ 					qcom,bus-freq = <9>;
+ 					qcom,bus-min = <9>;
+@@ -155,8 +164,8 @@
+ 				};
+ 
+ 				/* TURBO */
+-				qcom,gpu-pwrlevel@1 {
+-					reg = <1>;
++				qcom,gpu-pwrlevel@2 {
++					reg = <2>;
+ 					qcom,gpu-freq = <550000000>;
+ 					qcom,bus-freq = <9>;
+ 					qcom,bus-min = <9>;
+@@ -164,8 +173,8 @@
+ 				};
+ 
+ 				/* NOM+ */
+-				qcom,gpu-pwrlevel@2 {
+-					reg = <2>;
++				qcom,gpu-pwrlevel@3 {
++					reg = <3>;
+ 					qcom,gpu-freq = <480000000>;
+ 					qcom,bus-freq = <8>;
+ 					qcom,bus-min = <7>;
+@@ -173,8 +182,8 @@
+ 				};
+ 
+ 				/* NOM */
+-				qcom,gpu-pwrlevel@3 {
+-					reg = <3>;
++				qcom,gpu-pwrlevel@4 {
++					reg = <4>;
+ 					qcom,gpu-freq = <432000000>;
+ 					qcom,bus-freq = <7>;
+ 					qcom,bus-min = <5>;
+@@ -182,8 +191,8 @@
+ 				};
+ 
+ 				/* SVS */
+-				qcom,gpu-pwrlevel@4 {
+-					reg = <4>;
++				qcom,gpu-pwrlevel@5 {
++					reg = <5>;
+ 					qcom,gpu-freq = <300000000>;
+ 					qcom,bus-freq = <5>;
+ 					qcom,bus-min = <4>;
+@@ -191,16 +200,16 @@
+ 				};
+ 
+ 				/* Low SVS+ */
+-				qcom,gpu-pwrlevel@5 {
+-					reg = <5>;
++				qcom,gpu-pwrlevel@6 {
++					reg = <6>;
+ 					qcom,gpu-freq = <266666667>;
+ 					qcom,bus-freq = <4>;
+ 					qcom,bus-min = <4>;
+ 					qcom,bus-max = <5>;
+ 				};
+ 
+-				qcom,gpu-pwrlevel@6 {
+-					reg = <6>;
++				qcom,gpu-pwrlevel@7 {
++					reg = <7>;
+ 					qcom,gpu-freq = <19200000>;
+ 					qcom,bus-freq = <0>;
+ 					qcom,bus-min = <0>;
