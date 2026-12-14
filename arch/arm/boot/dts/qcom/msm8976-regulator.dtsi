@@ -364,7 +364,7 @@
 			reg = <0x2000 0x100>;
 			regulator-name = "pm8004_s5";
 			regulator-min-microvolt = <500000>;
-			regulator-max-microvolt = <1165000>;
+			regulator-max-microvolt = <1225000>;
 			qcom,auto-mode-enable = <1>;
 			qcom,enable-time = <500>;
 		};
@@ -597,10 +597,10 @@
 
 		qcom,cpr-voltage-ceiling =
 				<810000 865000 900000 950000 1010000
-				1050000 1110000 1165000 1165000>;
+				1050000 1110000 1165000 1225000>;
 		qcom,cpr-voltage-floor =
 				<755000 755000 755000 795000 835000
-				855000 920000 945000 945000>;
+				855000 920000 945000 1000000>;
 		vdd-gfx-supply = <&pm8004_s5>;
 
 		vdd-mx-supply = <&pm8950_s6_level_ao>;
