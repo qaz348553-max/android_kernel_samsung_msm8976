@@ -51,13 +51,6 @@ GFX_EDITS = {
 if NEW > 720000000:
     GFX_EDITS["qcom,cpr-voltage-floor"] = [(8, 945000, 1225000)]
 
-# 800MHz + --volt: 최고 corner 만 1.250V (720/733 은 그대로 1.225V)
-if VOLT and NEW >= 800000000:
-    GFX_EDITS["qcom,cpr-voltage-ceiling"] = [(8, 1165000, 1250000)]
-    GFX_EDITS["qcom,cpr-voltage-floor"] = [(8, 945000, 1250000)]
-    GFX_EDITS["qcom,cpr-init-voltage-adjustment"] = [(8, 50000, 145000), (17, 50000, 145000)]
-S5_MAX = 1250000 if NEW >= 800000000 else 1225000
-
 def patch_dtb(b, base):
     offs, offstr = struct.unpack(">II", b[8:16])
     szstr = struct.unpack(">I", b[32:36])[0]
@@ -86,7 +79,7 @@ def patch_dtb(b, base):
                 hits.add("corner")
             elif VOLT and nm == "regulator-max-microvolt" and full.endswith("qpnp-regulator@2000") \
                     and "pm8004@5" in full:
-                put(at(vp), 1165000, "pm8004_s5 max", S5_MAX)
+                put(at(vp), 1165000, "pm8004_s5 max", 1225000)
                 hits.add("s5max")
             elif VOLT and full.endswith("regulator@98000") and nm in GFX_EDITS:
                 for idx, old, new in GFX_EDITS[nm]:
