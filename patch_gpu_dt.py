@@ -47,9 +47,9 @@ GFX_EDITS = {
         [(136 + k, Q9_V1_OLD[k], Q9_V1_NEW[k]) for k in range(8)],
 }
 
-# 720MHz 초과: 최고 corner 전압을 1.225V로 고정 (상한은 올리지 않음)
+# 720MHz 초과: 최고 corner 하한 1.100V (상한 1.225V 는 그대로)
 if NEW > 720000000:
-    GFX_EDITS["qcom,cpr-voltage-floor"] = [(8, 945000, 1225000)]
+    GFX_EDITS["qcom,cpr-voltage-floor"] = [(8, 945000, 1100000)]
 
 def patch_dtb(b, base):
     offs, offstr = struct.unpack(">II", b[8:16])
