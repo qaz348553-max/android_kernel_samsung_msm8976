@@ -145,10 +145,10 @@
 
 				compatible = "qcom,gpu-pwrlevels";
 
-				/* OC 720 MHz */
+				/* OC 733 MHz */
 				qcom,gpu-pwrlevel@0 {
 					reg = <0>;
-					qcom,gpu-freq = <720000000>;
+					qcom,gpu-freq = <733333333>;
 					qcom,bus-freq = <10>;
 					qcom,bus-min = <10>;
 					qcom,bus-max = <10>;
