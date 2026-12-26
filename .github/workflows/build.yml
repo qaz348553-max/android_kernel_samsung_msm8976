@@ -28,9 +28,9 @@ on:
         required: false
         default: "733"
         type: choice
-        options: ["720", "733", "800"]
+        options: ["733"]
       gpu_volt:
-        description: "GPU 720MHz 전압 올리기 (최대 1.225V, 게임 꺼짐 방지)"
+        description: "GPU 오버클럭 전압 올리기 (최대 1.225V, 게임 꺼짐 방지)"
         required: false
         default: true
         type: boolean
@@ -128,7 +128,7 @@ jobs:
         if: ${{ inputs.gpu_oc }}
         run: |
           set -euo pipefail
-          grep -nE "720000000|733333333|800000000" drivers/clk/qcom/clock-gcc-8976.c
+          grep -nE "733333333" drivers/clk/qcom/clock-gcc-8976.c
 
       - name: 커널 빌드
         run: |
@@ -164,9 +164,7 @@ jobs:
             test -f patch_gpu_dt.py
             VOLT_ARG=""
             case "$GPU_MHZ" in
-              720) HZ=720000000 ;;
               733) HZ=733333333 ;;
-              800) HZ=800000000 ;;
             esac
             OUT="boot_zram_gpu${GPU_MHZ}.img"
             if [ "$GPU_VOLT" = "true" ]; then
